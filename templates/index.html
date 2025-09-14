@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .section h2 {
+            color: #555;
+            margin-top: 0;
+        }
+        input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        #preview {
+            max-width: 200px;
+            max-height: 200px;
+            width: auto;
+            height: auto;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            object-fit: cover;
+        }
+        #enrollPreview, #authPreview {
+            max-width: 200px;
+            max-height: 200px;
+            width: auto;
+            height: auto;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            object-fit: cover;
+        }
+        .camera-container {
+            margin: 15px 0;
+            text-align: center;
+        }
+        video {
+            max-width: 300px;
+            max-height: 300px;
+            border: 2px solid #007bff;
+            border-radius: 10px;
+            background: #000;
+        }
+        canvas {
+            display: none;
+        }
+        .camera-controls {
+            margin: 10px 0;
+        }
+        .camera-controls button {
+            margin: 5px;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            background-color: #e3f2fd;
+            border: 1px solid #2196f3;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2196f3;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .loading-text {
+            color: #1976d2;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Face Recognition System</h1>
+        
+        <div class="section">
+            <h2>Enroll New User</h2>
+            <input type="text" id="enrollUsername" placeholder="Enter username">
+            <div class="camera-container">
+                <video id="enrollVideo" autoplay muted style="display: none;"></video>
+                <canvas id="enrollCanvas" style="display: none;"></canvas>
+                <img id="enrollPreview" style="display: none;">
+                <div id="enrollCameraControls">
+                    <button onclick="startEnrollCamera()">Start Camera</button>
+                    <button onclick="captureEnrollImage()" id="captureEnrollBtn" disabled>Capture Photo</button>
+                    <button onclick="stopEnrollCamera()" id="stopEnrollBtn" disabled>Stop Camera</button>
+                </div>
+            </div>
+            <button onclick="enrollUser()" id="enrollBtn" disabled>Enroll User</button>
+            <div class="loading" id="enrollLoading">
+                <div class="loading-spinner"></div>
+                <div class="loading-text">Processing face recognition...</div>
+            </div>
+            <div id="enrollResult"></div>
+        </div>
+
+        <div class="section">
+            <h2>Authenticate User</h2>
+            <input type="text" id="authUsername" placeholder="Enter username">
+            <div class="camera-container">
+                <video id="authVideo" autoplay muted style="display: none;"></video>
+                <canvas id="authCanvas" style="display: none;"></canvas>
+                <img id="authPreview" style="display: none;">
+                <div id="authCameraControls">
+                    <button onclick="startAuthCamera()">Start Camera</button>
+                    <button onclick="captureAuthImage()" id="captureAuthBtn" disabled>Capture Photo</button>
+                    <button onclick="stopAuthCamera()" id="stopAuthBtn" disabled>Stop Camera</button>
+                </div>
+            </div>
+            <button onclick="authenticateUser()" id="authBtn" disabled>Authenticate</button>
+            <div class="loading" id="authLoading">
+                <div class="loading-spinner"></div>
+                <div class="loading-text">Verifying identity...</div>
+            </div>
+            <div id="authResult"></div>
+        </div>
+
+    </div>
+
+    <script>
+        let enrollStream = null;
+        let authStream = null;
+        let enrollImageData = null;
+        let authImageData = null;
+
+        // Camera functions for enrollment
+        async function startEnrollCamera() {
+            try {
+                enrollStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                const video = document.getElementById('enrollVideo');
+                video.srcObject = enrollStream;
+                video.style.display = 'block';
+                
+                document.getElementById('captureEnrollBtn').disabled = false;
+                document.getElementById('stopEnrollBtn').disabled = false;
+                document.getElementById('enrollBtn').disabled = true;
+                
+            } catch (error) {
+                document.getElementById('enrollResult').innerHTML = 
+                    '<div class="error">Error accessing camera: ' + error.message + '</div>';
+            }
+        }
+
+        function captureEnrollImage() {
+            const video = document.getElementById('enrollVideo');
+            const canvas = document.getElementById('enrollCanvas');
+            const preview = document.getElementById('enrollPreview');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0);
+            
+            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+            enrollImageData = imageData.split(',')[1];
+            
+            preview.src = imageData;
+            preview.style.display = 'block';
+            video.style.display = 'none';
+            
+            // Apaga la cámara automáticamente
+            stopEnrollCamera();
+            
+            document.getElementById('enrollBtn').disabled = false;
+        }
+
+        function stopEnrollCamera() {
+            if (enrollStream) {
+                enrollStream.getTracks().forEach(track => track.stop());
+                enrollStream = null;
+            }
+            
+            document.getElementById('enrollVideo').style.display = 'none';
+            document.getElementById('captureEnrollBtn').disabled = true;
+            document.getElementById('stopEnrollBtn').disabled = true;
+        }
+
+        // Camera functions for authentication
+        async function startAuthCamera() {
+            try {
+                authStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                const video = document.getElementById('authVideo');
+                video.srcObject = authStream;
+                video.style.display = 'block';
+                
+                document.getElementById('captureAuthBtn').disabled = false;
+                document.getElementById('stopAuthBtn').disabled = false;
+                document.getElementById('authBtn').disabled = true;
+                
+            } catch (error) {
+                document.getElementById('authResult').innerHTML = 
+                    '<div class="error">Error accessing camera: ' + error.message + '</div>';
+            }
+        }
+
+        function captureAuthImage() {
+            const video = document.getElementById('authVideo');
+            const canvas = document.getElementById('authCanvas');
+            const preview = document.getElementById('authPreview');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0);
+            
+            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+            authImageData = imageData.split(',')[1];
+            
+            preview.src = imageData;
+            preview.style.display = 'block';
+            video.style.display = 'none';
+            
+            // Apaga la cámara automáticamente
+            stopAuthCamera();
+            
+            document.getElementById('authBtn').disabled = false;
+        }
+
+        function stopAuthCamera() {
+            if (authStream) {
+                authStream.getTracks().forEach(track => track.stop());
+                authStream = null;
+            }
+            
+            document.getElementById('authVideo').style.display = 'none';
+            document.getElementById('captureAuthBtn').disabled = true;
+            document.getElementById('stopAuthBtn').disabled = true;
+        }
+
+        // API functions
+        async function enrollUser() {
+            const username = document.getElementById('enrollUsername').value;
+            const resultDiv = document.getElementById('enrollResult');
+            const loadingDiv = document.getElementById('enrollLoading');
+            const enrollBtn = document.getElementById('enrollBtn');
+
+            if (!username || !enrollImageData) {
+                resultDiv.innerHTML = '<div class="error">Please enter username and capture a photo</div>';
+                return;
+            }
+
+            // Mostrar loading y deshabilitar botón
+            loadingDiv.style.display = 'block';
+            resultDiv.innerHTML = '';
+            enrollBtn.disabled = true;
+
+            try {
+                const response = await fetch('/enroll', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        image: enrollImageData
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = '<div class="success">' + data.message + '</div>';
+                    // Reset form
+                    document.getElementById('enrollUsername').value = '';
+                    enrollImageData = null;
+                    document.getElementById('enrollPreview').style.display = 'none';
+                    // Asegura que la cámara esté apagada
+                    stopEnrollCamera();
+                } else {
+                    resultDiv.innerHTML = '<div class="error">' + data.error + '</div>';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = '<div class="error">Error: ' + error.message + '</div>';
+            } finally {
+                // Ocultar loading y habilitar botón
+                loadingDiv.style.display = 'none';
+                enrollBtn.disabled = false;
+            }
+        }
+
+        async function authenticateUser() {
+            const username = document.getElementById('authUsername').value;
+            const resultDiv = document.getElementById('authResult');
+            const loadingDiv = document.getElementById('authLoading');
+            const authBtn = document.getElementById('authBtn');
+
+            if (!username || !authImageData) {
+                resultDiv.innerHTML = '<div class="error">Please enter username and capture a photo</div>';
+                return;
+            }
+
+            // Mostrar loading y deshabilitar botón
+            loadingDiv.style.display = 'block';
+            resultDiv.innerHTML = '';
+            authBtn.disabled = true;
+
+            try {
+                const response = await fetch('/auth', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        image: authImageData
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = '<div class="success">' + data.message + '</div>';
+                    // Reset form
+                    document.getElementById('authUsername').value = '';
+                    authImageData = null;
+                    document.getElementById('authPreview').style.display = 'none';
+                    // Asegura que la cámara esté apagada
+                    stopAuthCamera();
+                } else {
+                    resultDiv.innerHTML = '<div class="error">' + data.error + '</div>';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = '<div class="error">Error: ' + error.message + '</div>';
+            } finally {
+                // Ocultar loading y habilitar botón
+                loadingDiv.style.display = 'none';
+                authBtn.disabled = false;
+            }
+        }
+
+        // Clean up streams when page unloads
+        window.addEventListener('beforeunload', function() {
+            if (enrollStream) {
+                enrollStream.getTracks().forEach(track => track.stop());
+            }
+            if (authStream) {
+                authStream.getTracks().forEach(track => track.stop());
+            }
+        });
+    </script>
+</body>
+</html>

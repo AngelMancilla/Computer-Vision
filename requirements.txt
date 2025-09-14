@@ -1,1 +1,8 @@
 deepface
+flask
+tf-keras
+cryptography
+pillow
+numpy
+tensorflow
+opencv-python
